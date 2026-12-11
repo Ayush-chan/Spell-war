@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wand Duel</title>
+<style>
+:root{
+  --red:#ff4d6a; --blue:#4aa8ff; --accent:#b784ff;
+  --fire:#ff8a3d; --water:#4cc3ff; --earth:#c49a5a;
+  --text:#ece6ff; --muted:#9a90c4; --card:rgba(24,16,60,.72); --line:rgba(183,132,255,.28);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  min-height:100vh; color:var(--text);
+  font-family:'Segoe UI','Trebuchet MS',system-ui,-apple-system,Roboto,Arial,sans-serif;
+  background:radial-gradient(ellipse at 50% -10%,#3a2480 0%,#1b1245 42%,#0a0820 100%) fixed;
+}
+#app{display:grid;grid-template-rows:auto 1fr auto;gap:10px;min-height:100vh;max-width:1240px;margin:0 auto;padding:10px 14px 8px}
+h1,.title{font-family:'Palatino Linotype',Palatino,Georgia,'Times New Roman',serif}
+
+/* ---------- HUD ---------- */
+#hud{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch}
+#mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:130px;text-align:center}
+#mid h1{margin:0;font-size:22px;letter-spacing:3px;color:#e5d6ff;text-shadow:0 0 14px var(--accent)}
+#mid small{color:var(--muted)}
+.panel{
+  position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px 10px;
+  transition:box-shadow .3s,border-color .3s,transform .3s;
+}
+.panel.active{border-color:var(--pc);box-shadow:0 0 26px -2px var(--pc),inset 0 0 22px -10px var(--pc)}
+.panel.hit{animation:hitflash .45s}
+.phead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.pname{font-weight:800;letter-spacing:1.5px;color:var(--pc)}
+.turnbadge{display:none;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:2px 9px;border-radius:99px;background:var(--pc);color:#10081f;animation:pulse 1.2s infinite}
+.panel.active .turnbadge{display:inline-block}
+.hpwrap{position:relative}
+.hpbar{height:20px;border-radius:10px;background:rgba(0,0,0,.45);overflow:hidden;border:1px solid rgba(255,255,255,.12)}
+.hpfill{height:100%;width:100%;background:linear-gradient(90deg,var(--pc),color-mix(in srgb,var(--pc) 55%,#fff))}
+.panel.low .hpfill{animation:pulse .8s infinite}
+.hptext{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;text-shadow:0 1px 3px #000}
+.elems{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;position:relative}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:99px;font-weight:800;font-size:16px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.14)}
+.chip.fire{color:var(--fire)} .chip.water{color:var(--water)} .chip.earth{color:var(--earth)}
+.chip.pop{animation:pop .35s}
+.shieldtag{display:none;margin-left:auto;font-size:13px;font-weight:700;color:#bfe6ff;background:rgba(80,170,255,.2);border:1px solid rgba(120,200,255,.6);padding:2px 10px;border-radius:99px}
+.panel.shielded .shieldtag{display:inline-block}
+.bubble{position:absolute;inset:-7px;border-radius:20px;pointer-events:none;opacity:0;transform:scale(.92);transition:opacity .35s,transform .35s;
+  border:2px solid rgba(110,200,255,.9);
+  background:radial-gradient(circle at 28% 18%,rgba(150,220,255,.38),rgba(60,140,255,.10) 60%);
+  box-shadow:0 0 24px rgba(80,180,255,.75),inset 0 0 20px rgba(120,210,255,.45)}
+.panel.shielded .bubble{opacity:1;transform:scale(1);animation:bubble 2.2s ease-in-out infinite}
+.float{position:absolute;left:50%;top:-4px;transform:translateX(-50%);font-weight:900;font-size:30px;pointer-events:none;white-space:nowrap;
+  text-shadow:0 0 8px #000,0 2px 2px #000;animation:floatUp 1.3s ease-out forwards;z-index:5}
+.float.dmg{color:#ff5a6e} .float.heal{color:#6dff9c} .float.info{color:#cfe8ff} .float.gain{color:#ffe38a;font-size:24px}
+
+/* ---------- Stage ---------- */
+#stageWrap{display:flex;justify-content:center;align-items:center;min-height:0}
+#arena{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:end;width:100%}
+#arena.shake{animation:shake .2s}
+#fx2{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
+#stage{
+  position:relative;aspect-ratio:4/3;overflow:hidden;border-radius:16px;
+  width:clamp(420px,calc((100vh - 385px)*4/3),760px);
+  background:radial-gradient(circle at 50% 40%,#2b1b62,#0d0824 70%);
+  border:1px solid var(--line);box-shadow:0 0 40px -8px rgba(140,90,255,.55);
+}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:brightness(.72) saturate(.9);display:none}
+#stage.hascam #video{display:block}
+#fx{position:absolute;inset:0;width:100%;height:100%}
+#sigil{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:150px;opacity:.07;pointer-events:none}
+#stage.hascam #sigil{display:none}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px;pointer-events:none}
+#overlay.dim{background:rgba(10,6,30,.6);pointer-events:auto}
+#overlay.top{justify-content:flex-start;padding-top:18px}
+#ovTitle{font-family:'Palatino Linotype',Palatino,Georgia,serif;font-weight:800;font-size:clamp(26px,4.2vw,48px);text-shadow:0 0 18px currentColor,0 3px 6px #000}
+#ovTitle.huge{font-size:clamp(90px,16vw,170px);line-height:1}
+#ovTitle.pop{animation:popBig .45s ease-out}
+#ovSub{font-size:clamp(14px,1.8vw,20px);color:#ddd2ff;text-shadow:0 2px 4px #000}
+#mainBtn{pointer-events:auto;cursor:pointer;border:0;border-radius:99px;padding:14px 46px;font-size:26px;font-weight:900;letter-spacing:3px;color:#1a0b33;
+  background:linear-gradient(180deg,#e6d2ff,#a870ff);box-shadow:0 0 28px rgba(183,132,255,.85),0 4px 0 #6b3fc4;animation:pulse 1.6s infinite}
+#mainBtn:hover{filter:brightness(1.1)} #mainBtn:active{transform:translateY(2px)}
+#status{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-weight:700;font-size:15px;text-shadow:0 2px 4px #000;pointer-events:none}
+#status.warn{color:#ffd37a}
+#castbar{position:absolute;left:0;right:0;bottom:0;height:7px;background:rgba(0,0,0,.45);display:none}
+#castfill{height:100%;width:0;background:var(--pc,#fff);box-shadow:0 0 12px var(--pc,#fff)}
+#debug{display:none;position:absolute;left:8px;bottom:44px;margin:0;padding:8px 10px;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;background:rgba(0,0,0,.72);color:#9dffb0;border:1px solid rgba(157,255,176,.35);border-radius:8px;pointer-events:none;z-index:10}
+
+/* ---------- Characters ---------- */
+.char{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0;
+  opacity:.6;transition:opacity .3s,filter .3s}
+.char.active,.char.win,.char.dead{opacity:1}
+.char.active{filter:drop-shadow(0 0 16px var(--pc))}
+.char svg{width:100%;max-width:230px;height:auto;overflow:visible;display:block}
+.char.right svg{transform:scaleX(-1)}
+.cname{margin-top:2px;font-weight:800;letter-spacing:3px;font-size:13px;color:var(--pc)}
+.wiz-body{animation:bob 2.4s ease-in-out infinite}
+.wiz-arm{transform-origin:118px 140px;transition:transform .3s}
+.orb{transform-origin:158px 60px;animation:orbPulse 2s ease-in-out infinite}
+.wbubble{opacity:0;transition:opacity .35s}
+.char.shielded .wbubble{opacity:1;animation:wbub 2s ease-in-out infinite}
+.aura{opacity:0;transform-origin:100px 160px}
+.char.healing .aura.heal{animation:auraPulse 1.5s ease-out}
+.char.meditating .aura.med{animation:auraPulse 1.7s ease-out}
+.char.meditating .wiz-body{animation:none;transform:translateY(-6px);transition:transform .4s}
+.char.casting .wiz-arm{animation:castArm .55s ease-out}
+.char.casting .orb{animation:orbFlash .55s ease-out}
+.char.hit{animation:charHit .45s}
+.char.win .wiz-body{animation:cheer .55s ease-in-out infinite}
+.char.win .wiz-arm{transform:rotate(-55deg)}
+.char.dead{filter:grayscale(.65) brightness(.8)}
+.char.dead .wiz-body{animation:none;transform:translateY(-24px) rotate(-85deg);transform-origin:100px 256px;transition:transform .9s cubic-bezier(.3,1.5,.5,1)}
+.char.dead .orb{opacity:.15;animation:none}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes orbPulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.18);opacity:1}}
+@keyframes orbFlash{0%{transform:scale(1)}30%{transform:scale(2.1)}100%{transform:scale(1)}}
+@keyframes castArm{0%{transform:rotate(0)}35%{transform:rotate(-42deg)}100%{transform:rotate(0)}}
+@keyframes wbub{0%,100%{opacity:.8}50%{opacity:1}}
+@keyframes auraPulse{0%{opacity:0;transform:scale(.55)}30%{opacity:1}100%{opacity:0;transform:scale(1.15)}}
+@keyframes charHit{0%{transform:translateX(0);filter:brightness(2.4) saturate(2)}30%{transform:translateX(calc(var(--dir)*18px))}100%{transform:translateX(0);filter:none}}
+@keyframes cheer{0%,100%{transform:translateY(0)}50%{transform:translateY(-18px)}}
+
+/* ---------- Footer ---------- */
+#foot{display:grid;grid-template-columns:1.75fr 1fr;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.card h3{margin:0 0 5px;font-size:12px;letter-spacing:2px;color:var(--muted);text-transform:uppercase}
+#sheetRows{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,auto);grid-auto-flow:column;gap:1px 18px}
+#sheet .spell{display:grid;grid-template-columns:22px 26px 1fr auto;gap:8px;align-items:center;padding:2px 4px;border-radius:8px;transition:opacity .25s,filter .25s}
+#sheet .spell.off{opacity:.34;filter:grayscale(1)}
+.key{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);font-size:12px;font-weight:800}
+.sico{font-size:19px;text-align:center}
+.sinfo{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+.sinfo b{font-weight:800;font-size:14px}
+.sinfo small{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cost{display:flex;gap:3px;justify-content:flex-end;min-width:70px}
+.cost span{font-weight:800;font-size:12.5px;padding:1px 6px;border-radius:99px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12)}
+.cost .free{color:#b6ffcf}
+.cmax{font-size:11px;color:var(--muted);font-weight:600;margin-left:-3px}
+#log{min-height:0;overflow:hidden}
+#log div{font-size:13px;padding:2px 0;color:#cfc6f2;border-bottom:1px dashed rgba(255,255,255,.07)}
+#log div:first-child{color:#fff;font-weight:700}
+#hints{grid-column:1/-1;text-align:center;font-size:12px;color:var(--muted)}
+#hints b{color:#d9c8ff}
+
+/* ---------- Animations ---------- */
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.72}}
+@keyframes pop{0%{transform:scale(1.5)}100%{transform:scale(1)}}
+@keyframes popBig{0%{transform:scale(1.7);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes floatUp{0%{opacity:0;transform:translate(-50%,10px) scale(.7)}15%{opacity:1;transform:translate(-50%,0) scale(1.15)}100%{opacity:0;transform:translate(-50%,-70px) scale(1)}}
+@keyframes bubble{0%,100%{box-shadow:0 0 22px rgba(80,180,255,.7),inset 0 0 18px rgba(120,210,255,.4)}50%{box-shadow:0 0 34px rgba(80,180,255,.95),inset 0 0 26px rgba(120,210,255,.65)}}
+@keyframes hitflash{0%{background:rgba(255,60,80,.55);transform:translateX(-5px)}25%{transform:translateX(5px)}50%{transform:translateX(-3px)}100%{background:var(--card);transform:none}}
+@keyframes shake{0%{transform:translate(0,0)}20%{transform:translate(-9px,5px)}40%{transform:translate(8px,-6px)}60%{transform:translate(-6px,-3px)}80%{transform:translate(5px,4px)}100%{transform:translate(0,0)}}
+
+@media (max-width:1040px){
+  #arena{grid-template-columns:1fr} .char{display:none}
+  #stage{width:min(100%,calc((100vh - 385px)*4/3));min-width:0;margin:0 auto}
+}
+@media (max-width:860px){
+  #hud{grid-template-columns:1fr 1fr} #mid{display:none}
+  #foot{grid-template-columns:1fr}
+  #sheetRows{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <section class="panel" id="panel0"></section>
+    <div id="mid"><h1 class="title">✦ WAND DUEL ✦</h1><small id="turnNo">&nbsp;</small></div>
+    <section class="panel" id="panel1"></section>
+  </header>
+
+  <main id="stageWrap">
+    <div id="arena">
+    <div class="char" id="char0" style="--pc:#ff4d6a;--dir:-1"></div>
+    <div id="stage">
+      <div id="sigil">🔮</div>
+      <video id="video" playsinline muted></video>
+      <canvas id="fx"></canvas>
+      <div id="overlay" class="dim">
+        <div id="ovTitle"></div>
+        <div id="ovSub"></div>
+        <button id="mainBtn" type="button"></button>
+      </div>
+      <div id="status"></div>
+      <div id="castbar"><div id="castfill"></div></div>
+      <pre id="debug"></pre>
+    </div>
+    <div class="char right" id="char1" style="--pc:#4aa8ff;--dir:1"></div>
+    <canvas id="fx2"></canvas>
+    </div>
+  </main>
+
+  <footer id="foot">
+    <section class="card" id="sheet"><h3>Spell cheat-sheet</h3><div id="sheetRows"></div></section>
+    <section class="card" id="logCard"><h3>Battle log</h3><div id="log"></div></section>
+    <div id="hints"><b>Space</b> cast · <b>1–9</b> spells while casting · <b>Q W E</b> meditate 🔥🌊🪨 · <b>D</b> debug · <b>M</b> mute <span id="muteInd"></span></div>
+  </footer>
+</div>
+
+<script type="module">
+/* =====================================================================
+   WAND DUEL — Phase 1 (local hot-seat PvP)
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   CONFIG — every tunable number lives here
+   --------------------------------------------------------------------- */
+const CONFIG = {
+  maxHp: 100, startHp: 100,
+  startElem: 4, maxElem: 8,   // NO automatic regen: Meditate is the only income
+
+  countdownMs: 1200,      // 3… 2… 1…
+  castMs: 2500,           // casting window (can end earlier, see settle)
+  resolveMs: 1500,        // pause after a spell before the next turn
+  impactMs: 500,          // projectile / rock travel time (visual only)
+
+  // casting ends early once the stroke is finished and the hand settles
+  settle: { ms: 450, minCastMs: 700, minPath: 0.2, stillBox: 0.035 },
+  // fast strokes get a bonus
+  swift: { speed: 1.1, bonus: 5 },          // speed in screen-widths per second
+  // Rising Tide: all damage grows as the match drags on (keeps games quick)
+  tide: { startTurn: 11, perStep: 5, everyTurns: 2 },
+
+  smoothing: 0.5,         // EMA alpha for the wand point
+  handLostMs: 250,        // hand considered lost after this long without detection
+
+  camera: { width: 640, height: 480 },
+  mediapipe: {
+    base:  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
+    wasm:  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
+    model: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
+  },
+
+  gesture: {
+    minPoints: 8,
+    holdMaxPath: 0.08,        // pathLen below this → hold still (Meditate)
+    // circle: found by searching every sub-segment of the path for a round loop
+    circleMinPath: 0.4,       // segment path length
+    circleMinSweepDeg: 250,   // degrees swept around the loop's centre
+    circleMaxRadiusCV: 0.30,  // radius variation (std/mean) — lower = must be rounder
+    circleMinBox: 0.12,       // bbox size (aspect-corrected units)
+    circleAspectMin: 0.5,
+    circleAspectMax: 2,
+    // swipes (measured on the part of the path where the hand actually moves)
+    trimWindow: 4,            // frames used to decide "is the hand moving?"
+    trimMove: 0.015,          // net movement over trimWindow frames that counts as moving
+    swipeMin: 0.2,            // max(|dx|,|dy|) must exceed this
+    swipeDominance: 1.5,      // main axis must be this much larger than the other
+    diagMin: 0.15,            // diagonal swipe: both |dx| and |dy| at least this
+    // shake side to side (Lightning)
+    zigReverse: 0.07,         // a direction change counts after moving this far back
+    zigMinReversals: 2,
+    zigMinWidth: 0.2,
+    zigMaxHeightRatio: 0.8    // bboxH must be < this * bboxW
+  },
+  fingers: { windowMs: 1200 },  // Meditate: most common finger count in the last second or so
+
+  // spell numbers (costs, damage, healing)
+  spells: {
+    FIREBALL:  { cost: { fire: 2 },                 damage: 20 },
+    ROCK:      { cost: { earth: 1, fire: 1 },       damage: 15 },
+    SHIELD:    { cost: { water: 2 },                absorb: 1 },     // absorb: Water gained when it blocks
+    HEAL:      { cost: { water: 2, earth: 1 },      amount: 15 },
+    MEDITATE:  { cost: {},                          base: 3, min: 1 }, // +3, then +2, then +1 when repeated
+    SIPHON:    { cost: { water: 1 },                steal: 2 },
+    LIGHTNING: { cost: { fire: 1, water: 2 },       damage: 28 },
+    METEOR:    { cost: { fire: 3, earth: 2 },       damage: 35 },
+    DRAIN:     { cost: { water: 1, earth: 2 },      damage: 12, lifesteal: 12 }
+  },
+
+  trailFadeMs: 900,
+  shakeMs: 200
+};
+
+/* ---------------------------------------------------------------------
+   Static data
+   --------------------------------------------------------------------- */
+const ELEMS = [
+  { key: 'fire',  icon: '🔥', name: 'Fire'  },
+  { key: 'water', icon: '🌊', name: 'Water' },
+  { key: 'earth', icon: '🪨', name: 'Earth' }
+];
+const ELEM_BY_KEY = Object.fromEntries(ELEMS.map(e => [e.key, e]));
+const PLAYERS_META = [
+  { name: 'Red',  label: 'Player 1', rgb: '255,77,106', css: '#ff4d6a' },
+  { name: 'Blue', label: 'Player 2', rgb: '74,168,255', css: '#4aa8ff' }
+];
+
+/* ---------------------------------------------------------------------
+   SPELLS — data table. Add a row to add a spell.
+   apply(state, caster, target) mutates state and returns
+   { kind, amount, logs:[...], text, sub }
+   --------------------------------------------------------------------- */
+function addElem(p, key, n) {                       // returns how much actually fit under the cap
+  const add = Math.max(0, Math.min(n, CONFIG.maxElem - p[key]));
+  p[key] += add; return add;
+}
+function tideBonus() {                              // Rising Tide: extra damage on every damage spell
+  const T = CONFIG.tide, t = state.turn;
+  return t < T.startTurn ? 0 : (Math.floor((t - T.startTurn) / T.everyTurns) + 1) * T.perStep;
+}
+const SWIFT_OK = new Set(['FIREBALL', 'ROCK', 'HEAL', 'SIPHON', 'METEOR', 'DRAIN']); // spells that react to swipe speed
+
+function damageSpell(key, name, { ignoresShield = false, lifesteal = 0 } = {}) {
+  return (st, c, t, o = {}) => {
+    let dmg = CONFIG.spells[key].damage; const notes = [];
+    if (o.swift) { dmg += CONFIG.swift.bonus; notes.push(`⚡ swift +${CONFIG.swift.bonus}`); }
+    const tide = tideBonus(); if (tide) { dmg += tide; notes.push(`🌊 tide +${tide}`); }
+    const tag = notes.length ? ` (${notes.join(', ')})` : '';
+    if (t.shield && !ignoresShield) {
+      t.shield = false;
+      const got = addElem(t, 'water', CONFIG.spells.SHIELD.absorb);
+      return { kind: 'blocked', amount: 0, absorbed: got, sub: `${t.name}'s Tidal Shield blocked it!${got ? ` (+${got} 🌊)` : ''}`,
+               logs: [`${c.name} cast ${name}. ${t.name}'s Tidal Shield blocked the ${name}!${got ? ` +${got} Water absorbed` : ''}`] };
+    }
+    const pierced = t.shield && ignoresShield;
+    const before = t.hp; t.hp = Math.max(0, t.hp - dmg);
+    const amount = before - t.hp;
+    let healed = 0;
+    if (lifesteal) { const hb = c.hp; c.hp = Math.min(CONFIG.maxHp, c.hp + lifesteal); healed = c.hp - hb; }
+    return { kind: 'damage', amount, healed, pierced,
+             sub: `${t.name} takes ${amount}${healed ? ` · ${c.name} +${healed} HP` : ''}${pierced ? ' (shield ignored)' : ''}${tag}`,
+             logs: [`${c.name} cast ${name} → ${t.name} takes ${amount}${healed ? `, ${c.name} heals ${healed}` : ''}${pierced ? ' (ignores shield)' : ''}${tag}`] };
+  };
+}
+
+const SPELLS = {
+  FIREBALL: {
+    id: 'FIREBALL', name: 'Fireball', icon: '🔥', key: '1', gesture: 'Swipe →',
+    desc: '20 damage', cost: CONFIG.spells.FIREBALL.cost,
+    apply: damageSpell('FIREBALL', 'Fireball')
+  },
+  ROCK: {
+    id: 'ROCK', name: 'Rock Throw', icon: '🪨', key: '2', gesture: 'Swipe ↓',
+    desc: '15 dmg · ignores shields', cost: CONFIG.spells.ROCK.cost,
+    apply: damageSpell('ROCK', 'Rock Throw', { ignoresShield: true })
+  },
+  SHIELD: {
+    id: 'SHIELD', name: 'Tidal Shield', icon: '🌊', key: '3', gesture: 'Draw ○',
+    desc: 'blocks next hit · fades next turn', cost: CONFIG.spells.SHIELD.cost,
+    apply: (st, c) => {
+      c.shield = true;
+      return { kind: 'shield', amount: 0, sub: `${c.name} is protected until their next turn`, logs: [`${c.name} cast Tidal Shield`] };
+    }
+  },
+  HEAL: {
+    id: 'HEAL', name: 'Heal', icon: '💚', key: '4', gesture: 'Swipe ↑',
+    desc: '+15 HP', cost: CONFIG.spells.HEAL.cost,
+    apply: (st, c, t, o = {}) => {
+      const gain = CONFIG.spells.HEAL.amount + (o.swift ? CONFIG.swift.bonus : 0);
+      const before = c.hp; c.hp = Math.min(CONFIG.maxHp, c.hp + gain);
+      const amount = c.hp - before;
+      return { kind: 'heal', amount, sub: `${c.name} recovers ${amount} HP${o.swift ? ' (⚡ swift)' : ''}`,
+               logs: [`${c.name} cast Heal → +${amount} HP${o.swift ? ' (⚡ swift)' : ''}`] };
+    }
+  },
+  MEDITATE: {
+    id: 'MEDITATE', name: 'Meditate', icon: '🧘', key: '5', gesture: 'Hold still + 1🔥 2🌊 3🪨 fingers',
+    desc: '+3 element', cost: CONFIG.spells.MEDITATE.cost,
+    apply: (st, c, t, o = {}) => {
+      // o.elem: 'fire' | 'water' | 'earth' | 'all' | 'lowest' (default). Repeating Meditate is tiring: +3, +2, +1…
+      const M = CONFIG.spells.MEDITATE, streak = c.medStreak || 0, total = Math.max(M.min, M.base - streak);
+      c.medStreak = streak + 1;
+      const mode = o.elem || 'lowest', gains = { fire: 0, water: 0, earth: 0 };
+      const lowest = pool => { let low = null; for (const e of ELEMS) if (pool(e) && (!low || c[e.key] < c[low.key])) low = e; return low; };
+      if (mode === 'all') {
+        for (let i = 0; i < total; i++) { const e = lowest(x => c[x.key] < CONFIG.maxElem); if (!e) break; c[e.key]++; gains[e.key]++; }
+      } else {
+        const e = mode === 'lowest' ? lowest(() => true) : ELEM_BY_KEY[mode];  // ties: Fire > Water > Earth
+        gains[e.key] = addElem(c, e.key, total);
+      }
+      const parts = ELEMS.filter(e => gains[e.key]).map(e => `+${gains[e.key]} ${e.icon}`);
+      const amount = ELEMS.reduce((a, e) => a + gains[e.key], 0);
+      const main = ELEMS.find(e => gains[e.key]) || ELEMS[0];
+      const text = parts.length ? parts.join(' ') : 'nothing (already full)';
+      const tired = streak > 0 ? ` (tired: +${total})` : '';
+      return { kind: 'meditate', amount, gains, elem: main, text, sub: `${c.name} gains ${text}${tired}`,
+               logs: [`${c.name} meditates → ${text}${tired}`] };
+    }
+  },
+  SIPHON: {
+    id: 'SIPHON', name: 'Siphon', icon: '🌀', key: '6', gesture: 'Swipe ←',
+    desc: 'steal 2 of their biggest stack', cost: CONFIG.spells.SIPHON.cost,
+    apply: (st, c, t, o = {}) => {
+      let big = ELEMS[0]; for (const e of ELEMS) if (t[e.key] > t[big.key]) big = e;   // ties: Fire > Water > Earth
+      const want = CONFIG.spells.SIPHON.steal + (o.swift ? 1 : 0), taken = Math.min(want, t[big.key]);
+      t[big.key] -= taken; const got = addElem(c, big.key, taken);
+      if (!taken) return { kind: 'siphon', amount: 0, got: 0, elem: big, sub: `${t.name} has nothing to steal`, logs: [`${c.name} cast Siphon — nothing to steal`] };
+      return { kind: 'siphon', amount: taken, got, elem: big, sub: `Stole ${taken} ${big.icon} from ${t.name}`,
+               logs: [`${c.name} cast Siphon → stole ${taken} ${big.name} from ${t.name}${o.swift ? ' (⚡ swift +1)' : ''}`] };
+    }
+  },
+  LIGHTNING: {
+    id: 'LIGHTNING', name: 'Lightning', icon: '⚡', key: '7', gesture: 'Shake side to side',
+    desc: '28 damage', cost: CONFIG.spells.LIGHTNING.cost,
+    apply: damageSpell('LIGHTNING', 'Lightning')
+  },
+  METEOR: {
+    id: 'METEOR', name: 'Meteor', icon: '☄️', key: '8', gesture: 'Swipe ↘',
+    desc: '35 dmg · ignores shields', cost: CONFIG.spells.METEOR.cost,
+    apply: damageSpell('METEOR', 'Meteor', { ignoresShield: true })
+  },
+  DRAIN: {
+    id: 'DRAIN', name: 'Life Drain', icon: '🩸', key: '9', gesture: 'Swipe ↗',
+    desc: '12 dmg, you heal 12', cost: CONFIG.spells.DRAIN.cost,
+    apply: damageSpell('DRAIN', 'Life Drain', { lifesteal: CONFIG.spells.DRAIN.lifesteal })
+  }
+};
+const SPELL_ORDER = ['FIREBALL', 'ROCK', 'SHIELD', 'HEAL', 'MEDITATE', 'SIPHON', 'LIGHTNING', 'METEOR', 'DRAIN']; // keys 1–9
+
+/* ---------------------------------------------------------------------
+   DOM
+   --------------------------------------------------------------------- */
+const $ = s => document.querySelector(s);
+const video = $('#video'), fxCanvas = $('#fx'), ctx = fxCanvas.getContext('2d'), stage = $('#stage');
+const ovEl = $('#overlay'), ovTitle = $('#ovTitle'), ovSub = $('#ovSub'), mainBtn = $('#mainBtn');
+const statusEl = $('#status'), castBar = $('#castbar'), castFill = $('#castfill'), debugEl = $('#debug');
+const logEl = $('#log'), sheetRows = $('#sheetRows'), turnNoEl = $('#turnNo'), muteInd = $('#muteInd');
+const panels = [$('#panel0'), $('#panel1')];
+const arena = $('#arena'), fx2 = $('#fx2'), ctxFx = fx2.getContext('2d'), chars = [$('#char0'), $('#char1')];
+
+let W = 640, H = 480, AW = 900, AH = 480, dpr = 1;
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = stage.clientWidth; H = stage.clientHeight;
+  fxCanvas.width = Math.round(W * dpr); fxCanvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  AW = arena.clientWidth; AH = arena.clientHeight;          // spell-effects canvas covers wizards + camera
+  fx2.width = Math.round(AW * dpr); fx2.height = Math.round(AH * dpr);
+  ctxFx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+new ResizeObserver(resize).observe(stage);
+new ResizeObserver(resize).observe(arena);
+resize();
+
+/* ---------------------------------------------------------------------
+   State
+   --------------------------------------------------------------------- */
+let TOKEN = 0; // bumped on rematch so stale timeouts are ignored
+function newPlayer(i) {
+  const m = PLAYERS_META[i];
+  return { idx: i, name: m.name, label: m.label,
+    hp: CONFIG.startHp, fire: CONFIG.startElem, water: CONFIG.startElem, earth: CONFIG.startElem, shield: false, medStreak: 0,
+    shownHp: CONFIG.startHp, dispHp: CONFIG.startHp, shownShield: false };
+}
+function newState() {
+  TOKEN++;
+  return { players: [newPlayer(0), newPlayer(1)], active: 0, phase: 'loading', path: [], log: [],
+           turn: 0, phaseStart: 0, castStart: 0, lastCount: null, trailOwner: 0, trailEnd: Infinity,
+           fingerLog: [], curFingers: 0, lastTide: 0, lastEarlyCheck: 0 };
+}
+let state = newState();
+let lastCast = { id: '—', source: '—' };
+const activeP = () => state.players[state.active];
+const otherP  = () => state.players[1 - state.active];
+const later = (ms, fn) => { const tk = TOKEN; setTimeout(() => { if (tk === TOKEN) fn(); }, ms); };
+
+/* ---------------------------------------------------------------------
+   Costs
+   --------------------------------------------------------------------- */
+function missingElement(p, cost) {
+  for (const e of ELEMS) if ((cost[e.key] || 0) > p[e.key]) return e;
+  return null;
+}
+const canAfford = (p, cost) => !missingElement(p, cost);
+function costChips(cost) {
+  const parts = ELEMS.filter(e => cost[e.key]).map(e => `<span>${cost[e.key]}${e.icon}</span>`);
+  return parts.length ? parts.join('') : '<span class="free">Free</span>';
+}
+
+/* ---------------------------------------------------------------------
+   UI building / rendering
+   --------------------------------------------------------------------- */
+const chipEls = [{}, {}], hpEls = [], prevElems = [{}, {}];
+function wizardSVG(i) {
+  const c = PLAYERS_META[i].css, id = 'w' + i;
+  const dark = i === 0 ? '#a8223b' : '#1f5fb0', mid = i === 0 ? '#e0405a' : '#3a8be0', light = i === 0 ? '#ff9aae' : '#9fd2ff';
+  return `<svg viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="${id}r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mid}"/><stop offset="1" stop-color="${dark}"/></linearGradient>
+    <radialGradient id="${id}o"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="${light}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${id}h"><stop offset="0" stop-color="#7dffb0" stop-opacity=".55"/><stop offset="1" stop-color="#7dffb0" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${id}m"><stop offset="0" stop-color="#d9a8ff" stop-opacity=".6"/><stop offset="1" stop-color="#d9a8ff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="100" cy="266" rx="56" ry="9" fill="rgba(0,0,0,.45)"/>
+  <circle class="aura heal" cx="100" cy="160" r="104" fill="url(#${id}h)"/>
+  <circle class="aura med" cx="100" cy="160" r="104" fill="url(#${id}m)"/>
+  <g class="wiz-body">
+    <path d="M58 256 Q52 176 76 134 L124 134 Q148 176 142 256 Z" fill="url(#${id}r)" stroke="${dark}" stroke-width="2"/>
+    <path d="M100 150 L100 252 M82 160 L74 252 M118 160 L126 252" stroke="rgba(0,0,0,.16)" stroke-width="2" fill="none"/>
+    <path d="M57 251 H143" stroke="#f5c451" stroke-width="8" stroke-linecap="round"/>
+    <rect x="76" y="178" width="48" height="9" rx="3" fill="#f5c451"/><rect x="95" y="177" width="10" height="11" rx="2" fill="#fff3b0"/>
+    <path d="M80 142 Q60 170 72 196" stroke="${mid}" stroke-width="15" stroke-linecap="round" fill="none"/>
+    <circle cx="73" cy="199" r="6.5" fill="#f6d6b4"/>
+    <circle cx="100" cy="108" r="21" fill="#f6d6b4"/>
+    <path d="M80 112 Q84 172 108 178 Q126 150 120 112 Q100 134 80 112 Z" fill="#f4f1ff" stroke="#cfc8e8" stroke-width="1.5"/>
+    <circle cx="112" cy="110" r="5" fill="#eebd97"/>
+    <circle cx="110" cy="100" r="2.6" fill="#2a1a40"/><path d="M103 93 L117 96" stroke="#ddd8ee" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="100" cy="92" rx="37" ry="9" fill="${dark}"/>
+    <path d="M67 91 Q92 32 128 6 Q118 40 135 91 Z" fill="${mid}" stroke="${dark}" stroke-width="2"/>
+    <path d="M69 84 Q100 96 133 84" stroke="#f5c451" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <circle cx="97" cy="60" r="3.2" fill="#ffe28a"/><circle cx="113" cy="42" r="2.4" fill="#ffe28a"/><circle cx="108" cy="72" r="2" fill="#ffe28a"/>
+    <g class="wiz-arm">
+      <path d="M118 140 Q142 150 150 176" stroke="${mid}" stroke-width="16" stroke-linecap="round" fill="none"/>
+      <line x1="150" y1="254" x2="158" y2="66" stroke="#7a5230" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="153" cy="178" r="7.5" fill="#f6d6b4"/>
+      <circle class="orb" cx="158" cy="60" r="20" fill="url(#${id}o)"/>
+      <circle cx="158" cy="60" r="6" fill="#fff"/>
+    </g>
+  </g>
+  <circle class="wbubble" cx="100" cy="165" r="106" fill="rgba(110,200,255,.16)" stroke="rgba(140,215,255,.95)" stroke-width="3"/>
+</svg>`;
+}
+function buildPanels() {
+  panels.forEach((el, i) => {
+    const m = PLAYERS_META[i];
+    el.style.setProperty('--pc', m.css);
+    el.innerHTML = `
+      <div class="bubble"></div>
+      <div class="phead"><span class="pname">${m.label.toUpperCase()} · ${m.name.toUpperCase()}</span><span class="turnbadge">YOUR TURN</span></div>
+      <div class="hpwrap"><div class="hpbar"><div class="hpfill"></div></div><span class="hptext"></span></div>
+      <div class="elems">
+        ${ELEMS.map(e => `<span class="chip ${e.key}" title="${e.name}"><i style="font-style:normal">${e.icon}</i><b data-k="${e.key}">0</b><small class="cmax">/${CONFIG.maxElem}</small></span>`).join('')}
+        <span class="shieldtag">🛡 Shield</span>
+      </div>`;
+    hpEls[i] = { fill: el.querySelector('.hpfill'), text: el.querySelector('.hptext'), wrap: el.querySelector('.hpwrap'), elems: el.querySelector('.elems') };
+    ELEMS.forEach(e => { chipEls[i][e.key] = el.querySelector(`b[data-k="${e.key}"]`); });
+  });
+  chars.forEach((el, i) => { el.innerHTML = wizardSVG(i) + `<div class="cname">${PLAYERS_META[i].name.toUpperCase()}</div>`; });
+  sheetRows.innerHTML = SPELL_ORDER.map(id => {
+    const s = SPELLS[id];
+    return `<div class="spell" data-id="${id}" title="${s.name}: ${s.desc}">
+      <span class="key">${s.key}</span><span class="sico">${s.icon}</span>
+      <span class="sinfo"><b>${s.name}</b><small>${s.gesture} · ${s.desc}</small></span>
+      <span class="cost">${costChips(s.cost)}</span></div>`;
+  }).join('');
+}
+buildPanels();
+
+function renderUI() {
+  state.players.forEach((p, i) => {
+    const el = panels[i];
+    el.classList.toggle('active', state.active === i && state.phase !== 'gameover' && state.phase !== 'loading');
+    el.classList.toggle('shielded', p.shownShield);
+    chars[i].classList.toggle('active', state.active === i && state.phase !== 'gameover' && state.phase !== 'loading');
+    chars[i].classList.toggle('shielded', p.shownShield);
+    ELEMS.forEach(e => {
+      const node = chipEls[i][e.key];
+      if (node.textContent !== String(p[e.key])) {
+        node.textContent = p[e.key];
+        const chip = node.parentElement; chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+      }
+    });
+  });
+  const ap = activeP();
+  document.querySelectorAll('#sheet .spell').forEach(row => {
+    const s = SPELLS[row.dataset.id];
+    row.classList.toggle('off', state.phase !== 'loading' && !canAfford(ap, s.cost));
+  });
+  const tide = state.turn ? tideBonus() : 0;
+  turnNoEl.textContent = state.turn ? `Turn ${state.turn}${tide ? ` · 🌊 Tide +${tide}` : ''}` : '\u00a0';
+  logEl.innerHTML = state.log.slice(-5).reverse().map(l => `<div>${l}</div>`).join('');
+}
+function updateHpDisplay(dt) {
+  state.players.forEach((p, i) => {
+    const d = p.shownHp - p.dispHp;
+    p.dispHp = Math.abs(d) < 0.05 ? p.shownHp : p.dispHp + d * Math.min(1, dt * 6);
+    const v = Math.round(p.dispHp);
+    hpEls[i].fill.style.width = (p.dispHp / CONFIG.maxHp * 100) + '%';
+    const t = `${v} / ${CONFIG.maxHp} HP`;
+    if (hpEls[i].text.textContent !== t) hpEls[i].text.textContent = t;
+    panels[i].classList.toggle('low', p.shownHp <= 30 && p.shownHp > 0);
+  });
+}
+function syncDisplay(i) { const p = state.players[i]; p.shownHp = p.hp; p.shownShield = p.shield; renderUI(); }
+function addLog(msg) { state.log.push(msg); renderUI(); }
+
+function floatText(i, text, cls, where = 'hp') {
+  const host = where === 'hp' ? hpEls[i].wrap : hpEls[i].elems;
+  const d = document.createElement('div');
+  d.className = 'float ' + cls; d.textContent = text;
+  host.appendChild(d);
+  setTimeout(() => d.remove(), 1400);
+}
+function flashPanel(i) { const el = panels[i]; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+function shakeStage() { arena.classList.remove('shake'); void arena.offsetWidth; arena.classList.add('shake'); setTimeout(() => arena.classList.remove('shake'), CONFIG.shakeMs + 30); }
+function charAnim(i, cls, ms) {
+  const el = chars[i]; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), ms);
+}
+
+/* overlay helper */
+let lastTitle = '';
+function overlay({ title = '', sub = '', btn = null, mode = 'center', dim = false, color = null, huge = false } = {}) {
+  ovEl.classList.toggle('dim', dim);
+  ovEl.classList.toggle('top', mode === 'top');
+  ovTitle.textContent = title;
+  ovTitle.classList.toggle('huge', huge);
+  ovTitle.style.color = color || '#fff';
+  if (title !== lastTitle) { ovTitle.classList.remove('pop'); void ovTitle.offsetWidth; ovTitle.classList.add('pop'); lastTitle = title; }
+  ovSub.textContent = sub;
+  mainBtn.style.display = btn ? '' : 'none';
+  if (btn) mainBtn.textContent = btn;
+}
+let statusKey = '';
+function setStatus(text, warn = false) {
+  const k = text + warn;
+  if (k === statusKey) return; statusKey = k;
+  statusEl.textContent = text; statusEl.classList.toggle('warn', warn);
+}
+
+/* ---------------------------------------------------------------------
+   Audio — tiny Web Audio synth
+   --------------------------------------------------------------------- */
+let actx = null, muted = false, noiseBuf = null;
+function audio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (actx.state === 'suspended') actx.resume().catch(() => {});
+  return actx;
+}
+function tone(f, dur, { type = 'sine', vol = 0.12, f2 = null, delay = 0 } = {}) {
+  if (muted) return; const a = audio(); if (!a) return;
+  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.03);
+}
+function noise(dur, { vol = 0.15, lp = 3000, lp2 = null, delay = 0 } = {}) {
+  if (muted) return; const a = audio(); if (!a) return;
+  if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = a.currentTime + delay, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(lp, t);
+  if (lp2) f.frequency.exponentialRampToValueAtTime(lp2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(a.destination); s.start(t); s.stop(t + dur + 0.03);
+}
+const SFX = {
+  tick:    () => tone(660, 0.09, { type: 'square', vol: 0.05 }),
+  go:      () => tone(660, 0.3, { type: 'triangle', vol: 0.12, f2: 1320 }),
+  fireball:() => { noise(0.6, { vol: 0.12, lp: 600, lp2: 3000 }); tone(220, 0.6, { type: 'sawtooth', vol: 0.06, f2: 700 }); },
+  hit:     () => { tone(140, 0.4, { vol: 0.28, f2: 40 }); noise(0.35, { vol: 0.2, lp: 1800, lp2: 200 }); },
+  rock:    () => { for (let i = 0; i < 4; i++) { tone(110 - i * 12, 0.25, { type: 'square', vol: 0.12, f2: 40, delay: 0.3 + i * 0.1 }); noise(0.2, { vol: 0.14, lp: 900, delay: 0.3 + i * 0.1 }); } },
+  shield:  () => { tone(380, 0.55, { vol: 0.1, f2: 900 }); tone(570, 0.55, { vol: 0.06, f2: 1350, delay: 0.1 }); },
+  block:   () => { tone(1300, 0.25, { type: 'triangle', vol: 0.14, f2: 300 }); noise(0.2, { vol: 0.12, lp: 5000, lp2: 800 }); },
+  heal:    () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.28, { type: 'triangle', vol: 0.09, delay: i * 0.09 })),
+  meditate:() => { tone(196, 1.3, { vol: 0.08 }); tone(294, 1.3, { vol: 0.05, delay: 0.12 }); tone(392, 1.2, { vol: 0.03, delay: 0.25 }); },
+  fizzle:  () => { noise(0.55, { vol: 0.16, lp: 1400, lp2: 150 }); tone(220, 0.45, { type: 'sawtooth', vol: 0.05, f2: 55 }); },
+  siphon:  () => { tone(900, 0.55, { type: 'triangle', vol: 0.09, f2: 280 }); tone(1200, 0.45, { type: 'sine', vol: 0.04, f2: 400, delay: 0.08 }); },
+  lightning:() => { noise(0.4, { vol: 0.24, lp: 9000, lp2: 400 }); tone(2000, 0.3, { type: 'sawtooth', vol: 0.06, f2: 80 }); },
+  meteor:  () => { tone(60, 0.6, { type: 'sawtooth', vol: 0.12, f2: 220 }); noise(0.6, { vol: 0.16, lp: 400, lp2: 2800 }); },
+  drain:   () => { tone(520, 0.55, { type: 'sawtooth', vol: 0.06, f2: 140 }); noise(0.45, { vol: 0.06, lp: 1400, lp2: 300 }); },
+  win:     () => [523, 659, 784, 1047, 1318].forEach((f, i) => tone(f, 0.4, { type: 'triangle', vol: 0.11, delay: i * 0.12 }))
+};
+function setMuted(m) { muted = m; muteInd.textContent = muted ? '🔇 (muted)' : ''; }
+
+/* ---------------------------------------------------------------------
+   Effects — small particle system on the canvas
+   --------------------------------------------------------------------- */
+const parts = [], projs = [], glows = [], bolts = [];
+const rnd = (a, b) => a + Math.random() * (b - a);
+function addPart(o) {
+  parts.push(Object.assign({ x: 0, y: 0, vx: 0, vy: 0, ay: 0, drag: 0, life: 0, max: 0.8, size: 4, grow: 0,
+    color: '255,160,60', alpha: 1, delay: 0, shape: 'glow', rot: 0, vr: 0, ground: null, onLand: null }, o));
+}
+function burst(x, y, { n = 30, speed = 220, colors = ['255,170,60', '255,220,120', '255,90,30'], life = 0.7, size = 5, ay = 0 } = {}) {
+  for (let i = 0; i < n; i++) {
+    const a = rnd(0, Math.PI * 2), s = rnd(speed * 0.3, speed);
+    addPart({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, ay, drag: 2.2, max: rnd(life * 0.6, life),
+      size: rnd(size * 0.6, size * 1.4), color: colors[(Math.random() * colors.length) | 0] });
+  }
+}
+/* positions of the wizards inside the arena (the spell-effects canvas covers the whole arena) */
+function anchor(i) {
+  const ar = arena.getBoundingClientRect(), r = chars[i].querySelector('svg').getBoundingClientRect();
+  if (r.width < 5) { // wizards hidden on narrow screens → use the camera edges
+    const sr = stage.getBoundingClientRect(), x = sr.left - ar.left + (i === 0 ? 0.12 : 0.88) * sr.width, y = sr.top - ar.top + sr.height * 0.5;
+    return { body: { x, y }, tip: { x, y: y - 40 }, feet: y + sr.height * 0.3, w: 70 };
+  }
+  const ox = r.left - ar.left, oy = r.top - ar.top;
+  return { body: { x: ox + r.width * 0.5, y: oy + r.height * 0.52 },
+           tip: { x: ox + r.width * (i === 0 ? 0.785 : 0.215), y: oy + r.height * 0.214 },
+           feet: oy + r.height * 0.93, w: r.width * 0.5 };
+}
+
+function fxFireball(from, to, onHit) {
+  const a = anchor(from).tip, b = anchor(to).body;
+  burst(a.x, a.y, { n: 16, speed: 170, life: 0.4, size: 4 });
+  projs.push({ sx: a.x, sy: a.y, tx: b.x, ty: b.y, t: 0, dur: CONFIG.impactMs / 1000, x: a.x, y: a.y, onHit });
+}
+function fxMeteor(to, onHit) {
+  const A = anchor(to);
+  projs.push({ sx: A.body.x - 280, sy: -70, tx: A.body.x, ty: A.body.y, t: 0, dur: 0.55, x: A.body.x - 280, y: -70, r: 52, arc: 0, trail: 7, onHit });
+}
+function fxLightning(to, onHit) {
+  const A = anchor(to);
+  bolts.push({ x: A.body.x + rnd(-30, 30), x2: A.body.x, y2: A.feet - 40, t: 0, dur: 0.4 });
+  glows.push({ kind: 'flash', t: 0, dur: 0.35 });
+  later(110, () => { burst(A.body.x, A.body.y, { n: 45, speed: 320, colors: ['255,255,210', '150,200,255', '255,255,255'], life: 0.6, size: 5 }); onHit(); });
+}
+function fxStream(from, to, rgb, life = 0.5) {              // particles flowing from one wizard to the other
+  const a = anchor(from).body, b = anchor(to).body;
+  for (let k = 0; k < 26; k++) {
+    const sx = a.x + rnd(-25, 25), sy = a.y + rnd(-50, 50), dx = b.x + rnd(-15, 15) - sx, dy = b.y + rnd(-30, 30) - sy;
+    addPart({ x: sx, y: sy, vx: dx / life, vy: dy / life, max: life, size: rnd(4, 8), color: rgb, delay: rnd(0, 0.35) });
+  }
+}
+function fxRock(to, onHit) {
+  const A = anchor(to), T = 0.5, ay = 2 * (A.feet + 40) / (T * T);
+  for (let i = 0; i < 9; i++) {
+    addPart({ x: A.body.x + rnd(-A.w * 0.7, A.w * 0.7), y: rnd(-50, -10), vx: rnd(-20, 20), vy: rnd(0, 60), ay,
+      max: 3, size: rnd(12, 24), shape: 'rect', color: ['120,84,52', '150,108,68', '96,70,46'][i % 3], rot: rnd(0, 6), vr: rnd(-6, 6),
+      delay: i * 0.03, ground: A.feet + rnd(-14, 6),
+      onLand: p => burst(p.x, p.y, { n: 6, speed: 130, colors: ['170,140,100', '120,100,80'], life: 0.5, size: 5, ay: 200 }) });
+  }
+  later(CONFIG.impactMs - 100, onHit);
+}
+function fxHeal(i) {
+  const A = anchor(i);
+  for (let k = 0; k < 40; k++) {
+    addPart({ x: A.body.x + rnd(-A.w, A.w), y: A.feet - rnd(0, 150), vx: rnd(-12, 12), vy: rnd(-120, -50), max: rnd(0.9, 1.6),
+      size: rnd(3, 7), color: ['110,255,160', '200,255,220', '60,230,120'][k % 3], delay: rnd(0, 0.6) });
+  }
+}
+function fxShield(i) {
+  const A = anchor(i);
+  glows.push({ kind: 'ring', x: A.body.x, y: A.body.y, t: 0, dur: 0.9, r0: 10, r1: A.w * 1.7, color: '110,200,255' });
+  glows.push({ kind: 'ring', x: A.body.x, y: A.body.y, t: -0.15, dur: 0.9, r0: 10, r1: A.w * 1.3, color: '170,230,255' });
+  burst(A.body.x, A.body.y, { n: 22, speed: 160, colors: ['110,200,255', '200,240,255'], life: 0.8, size: 4 });
+}
+function fxShieldBreak(i) {
+  const A = anchor(i);
+  burst(A.body.x, A.body.y, { n: 40, speed: 280, colors: ['120,210,255', '255,255,255', '80,160,255'], life: 0.8, size: 5 });
+  glows.push({ kind: 'ring', x: A.body.x, y: A.body.y, t: 0, dur: 0.5, r0: 20, r1: A.w * 1.5, color: '150,220,255' });
+}
+function fxMeditate(i, elem) {
+  const A = anchor(i);
+  glows.push({ kind: 'pulse', x: A.body.x, y: A.body.y, t: 0, dur: 1.6, r: A.w * 1.6, color: '200,140,255' });
+  for (let k = 0; k < 22; k++) {
+    addPart({ x: A.body.x + rnd(-A.w * 0.8, A.w * 0.8), y: A.feet - rnd(0, 60), vy: rnd(-90, -40), vx: rnd(-10, 10), max: rnd(1, 1.8),
+      size: rnd(3, 6), color: ['220,170,255', '255,220,255', '170,120,255'][k % 3], delay: rnd(0, 0.7) });
+  }
+}
+function fxFizzle(i) {
+  const A = anchor(i).tip;
+  for (let k = 0; k < 16; k++) {
+    addPart({ x: A.x + rnd(-14, 14), y: A.y + rnd(-10, 10), vx: rnd(-30, 30), vy: rnd(-70, -20), max: rnd(0.8, 1.4),
+      size: rnd(12, 22), grow: 22, shape: 'smoke', color: '150,150,160', alpha: 0.55, delay: rnd(0, 0.2) });
+  }
+}
+
+function updateFx(dt) {
+  // projectiles
+  for (let i = projs.length - 1; i >= 0; i--) {
+    const p = projs[i]; p.t += dt;
+    const k = Math.min(1, p.t / p.dur), e = k * k * (3 - 2 * k);
+    p.x = p.sx + (p.tx - p.sx) * e; p.y = p.sy + (p.ty - p.sy) * e - Math.sin(k * Math.PI) * AH * (p.arc ?? 0.06);
+    for (let n = 0; n < (p.trail || 3); n++) addPart({ x: p.x + rnd(-6, 6), y: p.y + rnd(-6, 6), vx: rnd(-30, 30), vy: rnd(-40, 40), max: rnd(0.25, 0.5),
+      size: rnd(5, 11) * (p.r ? p.r / 34 : 1), color: ['255,150,40', '255,210,90', '255,80,20'][n % 3] });
+    if (k >= 1) { projs.splice(i, 1); p.onHit(p.x, p.y); }
+  }
+  // particles
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p.delay > 0) { p.delay -= dt; continue; }
+    p.life += dt;
+    if (p.life >= p.max) { parts.splice(i, 1); continue; }
+    p.vy += p.ay * dt;
+    if (p.drag) { const f = Math.max(0, 1 - p.drag * dt); p.vx *= f; p.vy *= f; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; p.size += p.grow * dt;
+    if (p.ground != null && p.y >= p.ground) { if (p.onLand) p.onLand(p); parts.splice(i, 1); }
+  }
+}
+function drawFx(dt) {
+  const ctx = ctxFx; // spell effects live on the arena-wide canvas
+  // projectile bodies
+  ctx.globalCompositeOperation = 'lighter';
+  for (const p of projs) {
+    const R = p.r || 34, g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+    g.addColorStop(0, 'rgba(255,255,230,1)'); g.addColorStop(0.25, 'rgba(255,200,80,.95)');
+    g.addColorStop(0.6, 'rgba(255,100,20,.55)'); g.addColorStop(1, 'rgba(255,60,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, 7); ctx.fill();
+  }
+  // glows
+  for (let i = glows.length - 1; i >= 0; i--) {
+    const g = glows[i]; g.t += dt;
+    if (g.t < 0) continue;
+    const k = g.t / g.dur;
+    if (k >= 1) { glows.splice(i, 1); continue; }
+    if (g.kind === 'flash') {
+      ctx.fillStyle = `rgba(200,220,255,${(1 - k) * 0.35})`; ctx.fillRect(0, 0, AW, AH);
+    } else if (g.kind === 'ring') {
+      const r = g.r0 + (g.r1 - g.r0) * (1 - Math.pow(1 - k, 3));
+      ctx.strokeStyle = `rgba(${g.color},${(1 - k) * 0.9})`; ctx.lineWidth = 6 * (1 - k) + 1;
+      ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, 7); ctx.stroke();
+    } else { // pulse
+      const pulse = 0.55 + 0.45 * Math.sin(k * Math.PI * 4), r = g.r * (0.8 + 0.3 * pulse), a = Math.sin(k * Math.PI) * 0.75;
+      const gr = ctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, r);
+      gr.addColorStop(0, `rgba(${g.color},${a})`); gr.addColorStop(1, `rgba(${g.color},0)`);
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, 7); ctx.fill();
+    }
+  }
+  // lightning bolts (re-jittered every frame so they flicker)
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i]; b.t += dt; const k = b.t / b.dur;
+    if (k >= 1) { bolts.splice(i, 1); continue; }
+    const pts = [{ x: b.x, y: -10 }];
+    for (let s = 1; s < 9; s++) pts.push({ x: b.x + (b.x2 - b.x) * s / 9 + rnd(-38, 38), y: -10 + (b.y2 + 10) * s / 9 });
+    pts.push({ x: b.x2, y: b.y2 });
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const [w, c, a] of [[16, '110,160,255', 0.28], [6, '200,225,255', 0.85], [2.5, '255,255,255', 1]]) {
+      ctx.beginPath(); pts.forEach((q, n) => n ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
+      ctx.strokeStyle = `rgba(${c},${a * (1 - k)})`; ctx.lineWidth = w; ctx.stroke();
+    }
+  }
+  // particles
+  for (const p of parts) {
+    if (p.delay > 0) continue;
+    const t = p.life / p.max, a = p.alpha * (1 - t);
+    if (p.shape === 'rect') {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = `rgba(${p.color},${Math.min(1, a * 1.6)})`; ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.8);
+      ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1.5; ctx.strokeRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.8);
+      ctx.restore();
+    } else if (p.shape === 'smoke') {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = `rgba(${p.color},${a * 0.6})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.fill();
+    } else {
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2);
+      g.addColorStop(0, `rgba(${p.color},${a})`); g.addColorStop(1, `rgba(${p.color},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 2, 0, 7); ctx.fill();
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/* ---------------------------------------------------------------------
+   Hand tracking
+   --------------------------------------------------------------------- */
+let landmarker = null, trackingReady = false, camOK = false, lastVideoTime = -1;
+let wand = null, handVisible = false, lastHandTime = 0;
+
+async function importMediaPipe() {
+  const b = CONFIG.mediapipe.base;
+  const tries = [`${b}/vision_bundle.mjs`, b, `${b}/+esm`];
+  let err;
+  for (const url of tries) { try { return await import(url); } catch (e) { err = e; console.warn('MediaPipe import failed from', url, e); } }
+  throw err;
+}
+
+async function initCamera() {
+  overlay({ title: 'Loading…', sub: 'Requesting camera access', btn: 'Play without camera', dim: true });
+  setStatus('');
+  // 1) camera
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('getUserMedia unavailable (use https or localhost)');
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: CONFIG.camera.width, height: CONFIG.camera.height }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    camOK = true; stage.classList.add('hascam');
+  } catch (e) {
+    console.warn('Camera error', e);
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    cameraMsg = denied ? 'Camera blocked — keyboard-only mode: press 1–9 while casting.'
+                       : `Camera unavailable (${e.message || e.name}) — keyboard-only mode: press 1–9 while casting.`;
+    finishLoading(); return;
+  }
+  // 2) hand tracking model
+  try {
+    overlay({ title: 'Loading…', sub: 'Loading hand tracking model (needs internet)', btn: 'Play without camera', dim: true });
+    const { HandLandmarker, FilesetResolver } = await importMediaPipe();
+    const fileset = await FilesetResolver.forVisionTasks(CONFIG.mediapipe.wasm);
+    const make = delegate => HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: CONFIG.mediapipe.model, delegate },
+      runningMode: 'VIDEO', numHands: 1
+    });
+    try { landmarker = await make('GPU'); } catch (e) { console.warn('GPU delegate failed, using CPU', e); landmarker = await make('CPU'); }
+    trackingReady = true;
+  } catch (e) {
+    console.warn('MediaPipe error', e);
+    cameraMsg = 'Hand tracking failed to load — check your internet connection. Keyboard-only mode: press 1–9 while casting.';
+  }
+  finishLoading();
+}
+let cameraMsg = '';
+function finishLoading() { if (state.phase === 'loading') startGame(); }
+
+function fingerCount(lm) {            // extended fingers (not thumb), measured from the wrist so it works at any hand angle
+  const w = lm[0], d = p => Math.hypot(p.x - w.x, p.y - w.y);
+  let n = 0;
+  for (const [tip, pip] of [[8, 6], [12, 10], [16, 14], [20, 18]]) if (d(lm[tip]) > d(lm[pip]) * 1.1) n++;
+  return n;
+}
+const poseToElem = n => ({ 1: 'fire', 2: 'water', 3: 'earth', 4: 'all' }[n] || 'lowest');
+const FINGER_ICON = { 1: '🔥', 2: '🌊', 3: '🪨', 4: '✨' };
+function fingerPose(now) {            // most common finger count over the last moment of the casting window
+  const recent = state.fingerLog.filter(f => f.t >= now - CONFIG.fingers.windowMs);
+  if (!recent.length) return null;
+  const c = {}; let best = null;
+  for (const f of recent) { c[f.n] = (c[f.n] || 0) + 1; if (best === null || c[f.n] > c[best]) best = f.n; }
+  return best;
+}
+
+function detect(now) {
+  if (!trackingReady || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res;
+  try { res = landmarker.detectForVideo(video, now); } catch (e) { return; }
+  const lm = res && res.landmarks && res.landmarks[0];
+  if (lm && lm[8]) {
+    const x = 1 - lm[8].x, y = lm[8].y, a = CONFIG.smoothing;           // mirrored
+    wand = wand ? { x: wand.x + (x - wand.x) * a, y: wand.y + (y - wand.y) * a } : { x, y }; // EMA
+    handVisible = true; lastHandTime = now;
+    state.curFingers = fingerCount(lm);
+    if (state.phase === 'casting') { state.path.push({ x: wand.x, y: wand.y, t: now }); state.fingerLog.push({ n: state.curFingers, t: now }); }
+  } else if (now - lastHandTime > CONFIG.handLostMs) { handVisible = false; wand = null; }
+}
+
+/* ---------------------------------------------------------------------
+   Gesture classifier
+   --------------------------------------------------------------------- */
+function metrics(path) {
+  const n = path.length;
+  if (!n) return { n: 0, dx: 0, dy: 0, pathLen: 0, bboxW: 0, bboxH: 0, closure: 0 };
+  const first = path[0], last = path[n - 1];
+  let len = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const p = path[i];
+    if (i) len += Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y);
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  return { n, dx: last.x - first.x, dy: last.y - first.y, pathLen: len, bboxW: maxX - minX, bboxH: maxY - minY,
+           closure: Math.hypot(last.x - first.x, last.y - first.y) };
+}
+const ASPECT = CONFIG.camera.width / CONFIG.camera.height; // x is stretched in normalized coords; undo it for circle tests
+
+/* A: part of the path where the hand is really moving (drops idle time at the start / end) */
+function activeSegment(path) {
+  const w = CONFIG.gesture.trimWindow, mv = CONFIG.gesture.trimMove;
+  let first = -1, last = -1;
+  for (let i = 0; i + w < path.length; i++) {
+    if (Math.hypot(path[i + w].x - path[i].x, path[i + w].y - path[i].y) > mv) { if (first < 0) first = i; last = i + w; }
+  }
+  return first < 0 ? null : { start: first, end: last };
+}
+
+/* B: search every sub-segment for a round loop (angle swept around its centre + constant radius).
+   Endpoints need not meet and leading / trailing hand movement is ignored. Returns the best candidate. */
+function circleCandidate(path) {
+  const G = CONFIG.gesture, n = path.length;
+  if (n < G.minPoints) return null;
+  const px = path.map(p => p.x * ASPECT), py = path.map(p => p.y);          // C: aspect-corrected
+  const cum = [0];
+  for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(px[i] - px[i - 1], py[i] - py[i - 1]);
+  let best = null;
+  for (let i = 0; i + G.minPoints <= n; i++) {
+    for (let j = i + G.minPoints - 1; j < n; j++) {
+      const plen = cum[j] - cum[i];
+      if (plen < G.circleMinPath * 0.5) continue;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let k = i; k <= j; k++) { if (px[k] < x0) x0 = px[k]; if (px[k] > x1) x1 = px[k]; if (py[k] < y0) y0 = py[k]; if (py[k] > y1) y1 = py[k]; }
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, bw = x1 - x0, bh = y1 - y0;
+      let sweep = 0, prev = Math.atan2(py[i] - cy, px[i] - cx), rs = 0, rs2 = 0;
+      for (let k = i; k <= j; k++) {
+        const r = Math.hypot(px[k] - cx, py[k] - cy), a = Math.atan2(py[k] - cy, px[k] - cx);
+        let d = a - prev; if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
+        sweep += d; prev = a; rs += r; rs2 += r * r;
+      }
+      const cnt = j - i + 1, mean = rs / cnt, cv = mean > 0 ? Math.sqrt(Math.max(0, rs2 / cnt - mean * mean)) / mean : 9;
+      const aspect = bh > 0 ? bw / bh : 0, sweepDeg = Math.abs(sweep) * 180 / Math.PI;
+      const fails = [];
+      if (plen <= G.circleMinPath) fails.push('path too short');
+      if (sweepDeg < G.circleMinSweepDeg) fails.push('not enough turning');
+      if (cv > G.circleMaxRadiusCV) fails.push('not round enough');
+      if (bw < G.circleMinBox || bh < G.circleMinBox) fails.push('too small');
+      if (aspect < G.circleAspectMin || aspect > G.circleAspectMax) fails.push('too oval');
+      const score = (fails.length ? -100 * fails.length : 1000) + sweepDeg;
+      if (!best || score > best.score) best = { score, fails, plen, sweepDeg, cv, bw, bh, aspect, from: i, to: j };
+    }
+  }
+  return best;
+}
+
+function reversals(vals, thr) {         // how many times the direction flips (each leg must be longer than thr)
+  let dir = 0, ext = vals[0], rev = 0;
+  for (let i = 1; i < vals.length; i++) {
+    const v = vals[i];
+    if (dir === 0) { if (v - ext > thr) { dir = 1; ext = v; } else if (ext - v > thr) { dir = -1; ext = v; } }
+    else if (dir === 1) { if (v > ext) ext = v; else if (ext - v > thr) { dir = -1; ext = v; rev++; } }
+    else { if (v < ext) ext = v; else if (v - ext > thr) { dir = 1; ext = v; rev++; } }
+  }
+  return rev;
+}
+function tailBox(path, now, ms) {       // size of the box the wand stayed in over the last ms
+  let n = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = path.length - 1; i >= 0 && path[i].t >= now - ms; i--) {
+    n++; const p = path[i];
+    if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+  }
+  return n ? { n, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+function classifyDetailed(path) {
+  const G = CONFIG.gesture, m = metrics(path);
+  const out = (id, why, extra = {}) => Object.assign({ id, why, m, swift: false, speed: 0 }, extra);
+  if (m.n < G.minPoints) return out('UNRECOGNIZED', `only ${m.n} points (need ${G.minPoints})`);
+  if (m.pathLen < G.holdMaxPath) return out('MEDITATE', 'pathLen < hold limit');
+  const circle = circleCandidate(path);
+  if (circle && !circle.fails.length) return out('SHIELD', 'round loop found', { circle });
+  const seg = activeSegment(path);
+  if (!seg) return out('UNRECOGNIZED', 'no sustained motion', { circle });
+  const segPath = path.slice(seg.start, seg.end + 1), sm = metrics(segPath);   // measured on the moving part only
+  const dur = Math.max(1, segPath[segPath.length - 1].t - segPath[0].t) / 1000, speed = sm.pathLen / dur;
+  const revs = reversals(segPath.map(p => p.x), G.zigReverse);
+  const extra = { circle, seg: sm, speed, revs };
+  const done = (id, why) => out(id, why, Object.assign({}, extra, { swift: SWIFT_OK.has(id) && speed >= CONFIG.swift.speed }));
+  if (revs >= G.zigMinReversals && sm.bboxW > G.zigMinWidth && sm.bboxH < G.zigMaxHeightRatio * sm.bboxW) return done('LIGHTNING', 'shake side to side');
+  const ax = Math.abs(sm.dx), ay = Math.abs(sm.dy);
+  if (Math.max(ax, ay) > G.swipeMin) {
+    if (ax > G.swipeDominance * ay) return sm.dx > 0 ? done('FIREBALL', 'swipe right') : done('SIPHON', 'swipe left');
+    if (ay > G.swipeDominance * ax) return sm.dy > 0 ? done('ROCK', 'swipe down') : done('HEAL', 'swipe up');
+    if (ax >= G.diagMin && ay >= G.diagMin) {
+      if (sm.dx > 0) return sm.dy > 0 ? done('METEOR', 'swipe down-right') : done('DRAIN', 'swipe up-right');
+      return out('UNRECOGNIZED', 'diagonal to the left (no spell)', extra);
+    }
+    return out('UNRECOGNIZED', 'diagonal too short', extra);
+  }
+  return out('UNRECOGNIZED', 'no rule matched', extra);
+}
+const classify = path => classifyDetailed(path).id;
+
+/* ---------------------------------------------------------------------
+   Game flow
+   --------------------------------------------------------------------- */
+function startGame() {
+  state = newState(); lastCast = { id: '—', source: '—' };
+  parts.length = projs.length = glows.length = bolts.length = 0;
+  document.querySelectorAll('.float').forEach(n => n.remove());
+  chars.forEach(c => c.classList.remove('dead', 'win', 'casting', 'hit', 'healing', 'meditating'));
+  state.players.forEach((_, i) => syncDisplay(i));
+  startTurn();
+}
+
+function startTurn() {
+  const p = activeP(), meta = PLAYERS_META[p.idx];
+  state.turn++;
+  if (p.shield) { p.shield = false; state.log.push(`${p.name}'s Tidal Shield faded`); }   // shields last one enemy turn
+  const tide = tideBonus();
+  if (tide > state.lastTide) { state.lastTide = tide; state.log.push(`🌊 Rising Tide! All damage +${tide}`); }
+  state.players.forEach((_, i) => syncDisplay(i));
+  state.phase = 'ready';
+  const notes = [];
+  if (tide) notes.push(`🌊 Rising Tide: damage +${tide}`);
+  if (p.medStreak) notes.push(`Meditate is tired (+${Math.max(CONFIG.spells.MEDITATE.min, CONFIG.spells.MEDITATE.base - p.medStreak)})`);
+  overlay({ title: `${p.label} — get ready!`, sub: [`${p.name}'s turn`, ...notes].join(' · '), btn: 'CAST', dim: true, color: meta.css });
+  updateStatusLine(true);
+  castBar.style.display = 'none';
+  renderUI();
+}
+
+function startCountdown() {
+  if (state.phase !== 'ready') return;
+  audio();
+  state.phase = 'countdown'; state.phaseStart = performance.now(); state.lastCount = null;
+  renderUI();
+}
+
+function startCasting(now) {
+  const p = activeP(), meta = PLAYERS_META[p.idx];
+  state.phase = 'casting'; state.castStart = now; state.path = []; state.fingerLog = []; state.trailOwner = p.idx; state.trailEnd = Infinity;
+  castBar.style.display = 'block'; castBar.style.setProperty('--pc', meta.css); castFill.style.width = '0%';
+  overlay({ title: `${p.label} — CAST!`, sub: trackingReady ? 'Swipe ← ↑ → ↓ ↘ ↗ · circle · shake · or hold still (1🔥 2🌊 3🪨 fingers)' : 'Press 1–9 to cast · Q/W/E to meditate', mode: 'top', color: meta.css });
+  SFX.go();
+}
+
+function phaseTick(now) {
+  if (state.phase === 'countdown') {
+    const el = now - state.phaseStart, step = CONFIG.countdownMs / 3;
+    if (el >= CONFIG.countdownMs) { startCasting(now); return; }
+    const n = 3 - Math.floor(el / step);
+    if (n !== state.lastCount) {
+      state.lastCount = n; SFX.tick();
+      overlay({ title: String(n), huge: true, color: PLAYERS_META[state.active].css });
+    }
+  } else if (state.phase === 'casting') {
+    const el = now - state.castStart, S = CONFIG.settle;
+    castFill.style.width = Math.min(100, el / CONFIG.castMs * 100) + '%';
+    if (el >= CONFIG.castMs) { commitCast(now, 'camera'); return; }
+    // early finish: the stroke is done and the hand has settled → don't make the player wait
+    if (trackingReady && el >= S.minCastMs && now - state.lastEarlyCheck > 120) {
+      state.lastEarlyCheck = now;
+      const tail = tailBox(state.path, now, S.ms);
+      if (tail && tail.n >= 5 && tail.w < S.stillBox && tail.h < S.stillBox && metrics(state.path).pathLen >= S.minPath) {
+        const id = classifyDetailed(state.path).id;
+        if (id !== 'UNRECOGNIZED' && id !== 'MEDITATE') commitCast(now, 'camera (early)');
+      }
+    }
+  }
+}
+
+function commitCast(now, source) {
+  const d = classifyDetailed(state.path), extras = { swift: d.swift };
+  if (d.id === 'MEDITATE') { const f = fingerPose(now); extras.elem = poseToElem(f); extras.fingers = f; }
+  resolveCast(d.id, source, extras);
+}
+
+function resolveCast(gesture, source = 'keyboard', extras = {}) {
+  if (state.phase !== 'casting') return;
+  state.phase = 'resolving'; state.trailEnd = performance.now();
+  castBar.style.display = 'none';
+  lastCast = { id: gesture, source, swift: !!extras.swift, elem: extras.elem || '', fingers: extras.fingers };
+  const c = activeP(), t = otherP(), ci = c.idx, ti = t.idx;
+  const spell = SPELLS[gesture];
+  const color = PLAYERS_META[ci].css;
+  if (!spell || spell.id !== 'MEDITATE') c.medStreak = 0;   // any other turn ends a meditation streak
+
+  if (!spell) {
+    fizzle(ci, 'The spell fizzled…', 'Gesture not recognized — try again next turn', `${c.name}'s spell fizzled`);
+  } else {
+    const lack = missingElement(c, spell.cost);
+    if (lack) {
+      fizzle(ci, `Not enough ${lack.name}!`, `${spell.name} needs ${spell.cost[lack.key]}${lack.icon}`, `${c.name} tried ${spell.name} — not enough ${lack.name}!`);
+    } else {
+      ELEMS.forEach(e => { if (spell.cost[e.key]) c[e.key] -= spell.cost[e.key]; });
+      const res = spell.apply(state, c, t, extras);
+      res.logs.forEach(l => state.log.push(l));
+      overlay({ title: `${spell.icon} ${spell.name}!${extras.swift ? ' ⚡' : ''}`, sub: res.sub, mode: 'top', color });
+      if (spell.id !== 'MEDITATE') charAnim(ci, 'casting', 600);
+      playSpellFx(spell.id, ci, ti, res);
+    }
+  }
+  renderUI();
+  later(CONFIG.resolveMs, nextTurn);
+}
+
+function fizzle(ci, title, sub, logMsg) {
+  state.log.push(logMsg);
+  overlay({ title, sub, mode: 'top', color: '#b9b4c9' });
+  fxFizzle(ci); SFX.fizzle();
+}
+
+function playSpellFx(id, ci, ti, res) {
+  const hitTarget = () => { flashPanel(ti); charAnim(ti, 'hit', 480); floatText(ti, `-${res.amount}`, 'dmg'); syncDisplay(ti); };
+  const blocked = () => { fxShieldBreak(ti); SFX.block(); floatText(ti, 'BLOCKED', 'info'); if (res.absorbed) floatText(ti, `+${res.absorbed} 🌊`, 'gain', 'elems'); syncDisplay(ti); };
+  const landed = (shake) => { if (res.kind === 'blocked') blocked(); else { if (shake) shakeStage(); SFX.hit(); hitTarget(); } };
+  switch (id) {
+    case 'FIREBALL':
+      SFX.fireball();
+      fxFireball(ci, ti, (x, y) => { if (res.kind !== 'blocked') burst(x, y, { n: 55, speed: 320, life: 0.8, size: 6 }); landed(false); });
+      break;
+    case 'ROCK':
+      SFX.rock();
+      fxRock(ti, () => landed(true));
+      break;
+    case 'SHIELD':
+      SFX.shield(); fxShield(ci); syncDisplay(ci);
+      break;
+    case 'HEAL':
+      SFX.heal(); fxHeal(ci); charAnim(ci, 'healing', 1600);
+      later(250, () => { floatText(ci, `+${res.amount}`, 'heal'); syncDisplay(ci); });
+      break;
+    case 'MEDITATE':
+      SFX.meditate(); fxMeditate(ci, res.elem); charAnim(ci, 'meditating', 1800);
+      if (res.amount > 0) floatText(ci, res.text, 'gain', 'elems');
+      break;
+    case 'SIPHON':
+      SFX.siphon(); fxStream(ti, ci, res.elem ? ({ fire: '255,140,60', water: '90,190,255', earth: '200,160,100' })[res.elem.key] : '200,160,255');
+      if (res.amount > 0) later(350, () => {
+        charAnim(ti, 'hit', 480); floatText(ti, `-${res.amount} ${res.elem.icon}`, 'dmg', 'elems');
+        if (res.got) floatText(ci, `+${res.got} ${res.elem.icon}`, 'gain', 'elems');
+      });
+      break;
+    case 'LIGHTNING':
+      SFX.lightning(); fxLightning(ti, () => landed(true));
+      break;
+    case 'METEOR':
+      SFX.meteor();
+      fxMeteor(ti, (x, y) => {
+        if (res.kind !== 'blocked') { burst(x, y, { n: 80, speed: 420, life: 1, size: 8 }); glows.push({ kind: 'ring', x, y, t: 0, dur: 0.6, r0: 20, r1: 220, color: '255,160,60' }); }
+        landed(true);
+      });
+      break;
+    case 'DRAIN':
+      SFX.drain(); fxStream(ti, ci, '255,90,110', 0.55);
+      later(450, () => {
+        if (res.kind === 'blocked') { blocked(); return; }
+        SFX.hit(); hitTarget(); charAnim(ci, 'healing', 1400);
+        if (res.healed) floatText(ci, `+${res.healed}`, 'heal');
+        syncDisplay(ci);
+      });
+      break;
+  }
+}
+
+function nextTurn() {
+  if (state.phase !== 'resolving') return;
+  const loser = state.players.find(p => p.hp <= 0);
+  if (loser) { gameOver(state.players[1 - loser.idx]); return; }
+  state.active = 1 - state.active;
+  startTurn();
+}
+
+function gameOver(winner) {
+  state.phase = 'gameover';
+  state.players.forEach((_, i) => syncDisplay(i));
+  chars[winner.idx].classList.add('win'); chars[1 - winner.idx].classList.add('dead');
+  overlay({ title: `🏆 ${winner.label} (${winner.name}) wins!`, sub: `${state.players[1 - winner.idx].name} has fallen.`, btn: 'Rematch', dim: true, color: PLAYERS_META[winner.idx].css });
+  castBar.style.display = 'none';
+  SFX.win(); renderUI();
+}
+
+function onMainButton() {
+  mainBtn.blur();
+  if (state.phase === 'ready') startCountdown();
+  else if (state.phase === 'gameover') startGame();
+  else if (state.phase === 'loading') { cameraMsg = cameraMsg || 'Playing without camera — press 1–9 while casting.'; startGame(); }
+}
+mainBtn.addEventListener('click', onMainButton);
+
+/* ---------------------------------------------------------------------
+   Input
+   --------------------------------------------------------------------- */
+let debugOn = false;
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === 'd' || k === 'D') { debugOn = !debugOn; debugEl.style.display = debugOn ? 'block' : 'none'; }
+  else if (k === 'm' || k === 'M') { setMuted(!muted); if (!muted) audio(); }
+  else if (k === ' ') {
+    e.preventDefault(); if (e.repeat) return;
+    if (state.phase === 'ready') startCountdown();
+    else if (state.phase === 'gameover') startGame();
+  } else if (k >= '1' && k <= '9') {
+    const id = SPELL_ORDER[+k - 1];
+    if (id && state.phase === 'casting') resolveCast(id, 'keyboard');
+  } else if (k.length === 1 && 'qweQWE'.includes(k)) {            // keyboard Meditate with a chosen element
+    if (state.phase === 'casting') resolveCast('MEDITATE', 'keyboard', { elem: { q: 'fire', w: 'water', e: 'earth' }[k.toLowerCase()] });
+  }
+});
+
+/* ---------------------------------------------------------------------
+   Drawing the wand + trail, status line, debug overlay
+   --------------------------------------------------------------------- */
+function drawTrail(now) {
+  const path = state.path, n = path.length;
+  if (n < 2) return;
+  let fade = 1;
+  if (state.phase !== 'casting') { fade = 1 - (now - state.trailEnd) / CONFIG.trailFadeMs; if (fade <= 0) return; }
+  const rgb = PLAYERS_META[state.trailOwner].rgb;
+  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 1; i < n; i++) {
+    const a = (0.2 + 0.8 * i / n) * fade;
+    ctx.beginPath(); ctx.moveTo(path[i - 1].x * W, path[i - 1].y * H); ctx.lineTo(path[i].x * W, path[i].y * H);
+    ctx.strokeStyle = `rgba(${rgb},${a * 0.28})`; ctx.lineWidth = 16; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,255,${a * 0.9})`; ctx.lineWidth = 3.5; ctx.stroke();
+    ctx.strokeStyle = `rgba(${rgb},${a})`; ctx.lineWidth = 7; ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+function drawWand() {
+  if (!handVisible || !wand) return;
+  const x = wand.x * W, y = wand.y * H, rgb = PLAYERS_META[state.active].rgb;
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y, 0, x, y, 24);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, `rgba(${rgb},.9)`); g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 24, 0, 7); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  if (state.phase === 'casting' && FINGER_ICON[state.curFingers]) {            // show which element Meditate would pick
+    const tb = tailBox(state.path, performance.now(), 350);
+    if (tb && tb.n >= 3 && tb.w < 0.03 && tb.h < 0.03) { ctx.font = '24px system-ui,"Segoe UI Emoji","Apple Color Emoji",sans-serif'; ctx.fillText(FINGER_ICON[state.curFingers], x + 20, y - 14); }
+  }
+}
+function updateStatusLine(force) {
+  if (state.phase === 'loading') return;
+  if (trackingReady) {
+    if (!handVisible) setStatus('✋ Show your hand to the camera', true);
+    else setStatus('');
+  } else if (cameraMsg) setStatus('⌨️ ' + cameraMsg, true);
+  else setStatus('');
+}
+function updateDebug() {
+  if (!debugOn) return;
+  const d = classifyDetailed(state.path), m = d.m, f = v => (v >= 0 ? ' ' : '') + v.toFixed(3), c = d.circle, sg = d.seg;
+  debugEl.textContent =
+`phase    ${state.phase}
+tracking ${trackingReady ? 'ON' : 'off'}   hand ${handVisible ? 'yes' : 'no'}   fingers ${state.curFingers}
+points   ${m.n}   pathLen ${m.pathLen.toFixed(3)}
+moving   dx ${sg ? f(sg.dx) : '  –  '}  dy ${sg ? f(sg.dy) : '  –  '}  (trimmed)
+speed    ${d.speed ? d.speed.toFixed(2) : '–'} (swift ≥ ${CONFIG.swift.speed})  ${d.swift ? '⚡ SWIFT' : ''}
+shake    reversals ${d.revs ?? '–'} (need ${CONFIG.gesture.zigMinReversals})
+circle?  ${c ? `sweep ${c.sweepDeg.toFixed(0)}° (need ${CONFIG.gesture.circleMinSweepDeg})  radiusVar ${c.cv.toFixed(2)} (max ${CONFIG.gesture.circleMaxRadiusCV})` : '–'}
+         ${c ? `box ${c.bw.toFixed(2)}×${c.bh.toFixed(2)}  aspect ${c.aspect.toFixed(2)}  len ${c.plen.toFixed(2)}` : ''}
+         ${c ? (c.fails.length ? 'fails: ' + c.fails.join(', ') : 'all circle checks pass') : ''}
+gesture  ${d.id}  — ${d.why}
+last cast ${lastCast.id} (${lastCast.source})${lastCast.swift ? ' ⚡' : ''}${lastCast.elem ? ' elem=' + lastCast.elem : ''}`;
+}
+
+/* ---------------------------------------------------------------------
+   Main loop
+   --------------------------------------------------------------------- */
+let lastFrame = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+  try {
+    detect(now);
+    phaseTick(now);
+    updateStatusLine();
+    ctx.clearRect(0, 0, W, H);
+    ctxFx.clearRect(0, 0, AW, AH);
+    drawTrail(now);
+    updateFx(dt);
+    drawFx(dt);
+    drawWand();
+    updateHpDisplay(dt);
+    updateDebug();
+  } catch (e) { console.error(e); }
+}
+requestAnimationFrame(frame);
+
+/* testing / tuning hooks */
+window.WandDuel = { CONFIG, SPELLS, classify, classifyDetailed, metrics, getState: () => state, resolveCast, setTracking: v => { trackingReady = v; } };
+
+renderUI();
+initCamera();
+</script>
+</body>
+</html>
